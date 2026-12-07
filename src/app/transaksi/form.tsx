@@ -1,8 +1,13 @@
 import { LoadingUi } from '@/components';
+
 import { useAppSelector } from '@/store/hooks';
+
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+
 import { useLocalSearchParams, useRouter } from 'expo-router';
+
 import { useEffect, useMemo, useState } from 'react';
+
 import {
     Alert,
     KeyboardAvoidingView,
@@ -16,8 +21,11 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { supabase } from '../../../lib/supabase';
+
 
 type TransactionKind = 'in' | 'out';
 
@@ -43,6 +51,7 @@ interface ReceiptAttachment {
     uploadedAt: string;
 }
 
+
 const PAYMENT_CHANNELS: PaymentChannel[] = [
     { id: 'debit-bca', label: 'Debit / BCA', category: 'Kartu Debit', icon: 'card-outline' },
     { id: 'transfer-bank', label: 'Transfer Bank', category: 'Virtual Account / Transfer', icon: 'swap-horizontal-outline' },
@@ -62,6 +71,7 @@ const DEFAULT_WALLETS: WalletOption[] = [
 ];
 
 const QUICK_HOURS = ['09:00', '12:30', '15:30', '19:00'];
+
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 function formatRupiah(value: number): string {
@@ -70,8 +80,11 @@ function formatRupiah(value: number): string {
 
 function formatNumberDots(digits: string): string {
     if (!digits) return '';
+
     const num = Number(digits);
+
     if (Number.isNaN(num)) return '';
+
     return num.toLocaleString('id-ID', { maximumFractionDigits: 0 });
 }
 
@@ -80,7 +93,6 @@ function formatTransactionDate(date: Date): string {
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
     const diffDays = Math.round((startOfToday - startOfTarget) / (1000 * 60 * 60 * 24));
-
     const hh = String(date.getHours()).padStart(2, '0');
     const mm = String(date.getMinutes()).padStart(2, '0');
     const timeStr = `${hh}:${mm}`;
@@ -106,7 +118,6 @@ export default function TransaksiFormScreen() {
     const [transactionDate, setTransactionDate] = useState<Date>(() => new Date());
     const [note, setNote] = useState<string>('');
     const [receipt, setReceipt] = useState<ReceiptAttachment | null>(null);
-
     const [loading, setLoading] = useState(false);
     const [walletModalVisible, setWalletModalVisible] = useState(false);
     const [channelModalVisible, setChannelModalVisible] = useState(false);
@@ -126,7 +137,9 @@ export default function TransaksiFormScreen() {
         const loadWallets = async () => {
             try {
                 const { data, error } = await supabase.from('dompet').select('*');
+
                 if (error) throw error;
+
                 if (isMounted && Array.isArray(data) && data.length > 0) {
                     const mapped: WalletOption[] = data.map((item: any, index: number) => ({
                         id: String(item.id),
@@ -135,6 +148,7 @@ export default function TransaksiFormScreen() {
                         isPrimary: index === 0,
                         cardcolor: item.cardcolor,
                     }));
+
                     setWallets(mapped);
                     setSelectedWallet(mapped[0]);
                 }
@@ -144,6 +158,7 @@ export default function TransaksiFormScreen() {
         };
 
         loadWallets();
+
         return () => {
             isMounted = false;
         };
@@ -156,11 +171,14 @@ export default function TransaksiFormScreen() {
     }, [amountDigits]);
 
     const formattedAmount = useMemo(() => formatNumberDots(amountDigits), [amountDigits]);
+
     const formattedDateLabel = useMemo(() => formatTransactionDate(transactionDate), [transactionDate]);
+
     const isCashIn = transactionType === 'in';
 
     const handleAmountChange = (text: string) => {
         const cleaned = text.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+
         if (cleaned.length <= 12) {
             setAmountDigits(cleaned);
         }
@@ -199,9 +217,11 @@ export default function TransaksiFormScreen() {
             if (!amountDigits) {
                 setAmountDigits('400000');
             }
+
             if (!note.trim()) {
                 setNote('Belanja bulanan supermarket');
             }
+
             Alert.alert(
                 'Smart OCR Aktif',
                 'Struk berhasil dipindai dan data nominal/catatan telah disesuaikan secara otomatis.'
@@ -242,6 +262,7 @@ export default function TransaksiFormScreen() {
                     { text: 'Tetap Lanjutkan', onPress: () => setConfirmModalVisible(true) },
                 ]
             );
+
             return;
         }
 
@@ -254,12 +275,16 @@ export default function TransaksiFormScreen() {
             setLoading(true);
 
             const isRemoteWallet = !selectedWallet.id.startsWith('default-');
+
             const nextBalance = isCashIn
                 ? selectedWallet.balance + numericAmount
                 : Math.max(0, selectedWallet.balance - numericAmount);
 
+            // ID transaksi yang baru disimpan — dipakai untuk tombol "Lihat Struk".
+            let savedTxId: string | null = null;
+
             if (isRemoteWallet) {
-                const { error: txError } = await supabase.from('transaksi').insert([
+                const { data: txData, error: txError } = await supabase.from('transaksi').insert([
                     {
                         user_id: user?.id ?? null,
                         dompet_id: selectedWallet.id,
@@ -270,9 +295,10 @@ export default function TransaksiFormScreen() {
                         transaction_at: transactionDate.toISOString(),
                         receipt_name: receipt?.name ?? null,
                     },
-                ]);
+                ]).select().single();
 
                 if (!txError) {
+                    if (txData?.id) savedTxId = String(txData.id);
                     await supabase
                         .from('dompet')
                         .update({ balance: nextBalance })
@@ -282,12 +308,26 @@ export default function TransaksiFormScreen() {
                 }
             }
 
+            const strukId = savedTxId;
+
             Alert.alert(
                 'Transaksi Berhasil',
                 `${isCashIn ? 'Cash In (Masuk)' : 'Cash Out (Keluar)'} sebesar ${formatRupiah(numericAmount)} melalui ${selectedChannel.label} telah dicatat.`,
                 [
+                    ...(strukId
+                        ? [
+                              {
+                                  text: 'Lihat Struk',
+                                  onPress: () =>
+                                      router.replace({
+                                          pathname: '/transaksi/struk',
+                                          params: { id: strukId },
+                                      }),
+                              },
+                          ]
+                        : []),
                     {
-                        text: 'OK',
+                        text: 'Selesai',
                         onPress: () => {
                             if (router.canGoBack()) {
                                 router.back();
@@ -401,6 +441,7 @@ export default function TransaksiFormScreen() {
                                     >
                                         {selectedWallet.name}
                                     </Text>
+
                                     {selectedWallet.isPrimary && (
                                         <View className="bg-[#ECE9FE] px-2.5 py-0.5 rounded-full">
                                             <Text className="text-[11px] font-bold text-[#3828D0]">
@@ -409,6 +450,7 @@ export default function TransaksiFormScreen() {
                                         </View>
                                     )}
                                 </View>
+
                                 <Text className="text-[13px] text-[#6B7280] mt-0.5">
                                     Saldo:{' '}
                                     <Text className="font-bold text-[#111827]">
@@ -416,6 +458,7 @@ export default function TransaksiFormScreen() {
                                     </Text>
                                 </Text>
                             </View>
+
                             <Feather name="chevron-down" size={20} color="#4B5565" />
                         </Pressable>
                     </View>
@@ -458,6 +501,7 @@ export default function TransaksiFormScreen() {
                             <Text className="text-[24px] font-bold text-[#64748B] mr-2.5">
                                 Rp
                             </Text>
+
                             <TextInput
                                 value={formattedAmount}
                                 onChangeText={handleAmountChange}
@@ -468,6 +512,7 @@ export default function TransaksiFormScreen() {
                                 className="flex-1 text-[30px] font-extrabold text-[#111827] p-0"
                                 accessibilityLabel="Nominal transaksi"
                             />
+
                             <TouchableOpacity
                                 onPress={handleBackspaceAmount}
                                 onLongPress={handleClearAmount}
@@ -501,6 +546,7 @@ export default function TransaksiFormScreen() {
                             <Text className="text-[12px] font-medium text-[#4B5563] mb-2.5">
                                 Metode / Saluran
                             </Text>
+
                             <View className="flex-row items-center gap-2.5">
                                 <View className="w-9 h-9 rounded-[10px] bg-[#EEF0FC] items-center justify-center shrink-0">
                                     <Ionicons
@@ -509,6 +555,7 @@ export default function TransaksiFormScreen() {
                                         color="#3424CE"
                                     />
                                 </View>
+
                                 <Text
                                     numberOfLines={1}
                                     className="flex-1 text-[13.5px] font-bold text-[#111827]"
@@ -529,10 +576,12 @@ export default function TransaksiFormScreen() {
                             <Text className="text-[12px] font-medium text-[#4B5563] mb-2.5">
                                 Tanggal & Waktu
                             </Text>
+
                             <View className="flex-row items-center gap-2.5">
                                 <View className="w-9 h-9 rounded-[10px] bg-[#EEF0FC] items-center justify-center shrink-0">
                                     <Feather name="calendar" size={17} color="#3424CE" />
                                 </View>
+
                                 <Text
                                     numberOfLines={1}
                                     className="flex-1 text-[13.5px] font-bold text-[#111827]"
@@ -548,12 +597,14 @@ export default function TransaksiFormScreen() {
                         <Text className="text-[14px] font-semibold text-[#111827] mb-3">
                             Catatan Transaksi
                         </Text>
+
                         <View className="bg-[#F2F4FB] rounded-[14px] px-3.5 py-3 flex-row items-center gap-2.5">
                             <MaterialCommunityIcons
                                 name="playlist-edit"
                                 size={20}
                                 color="#4B5563"
                             />
+
                             <TextInput
                                 value={note}
                                 onChangeText={setNote}
@@ -574,8 +625,6 @@ export default function TransaksiFormScreen() {
                         </View>
                     </View>
 
-
-
                     {/* 6. Bukti Transaksi / Struk */}
                     <View style={styles.cardShadow} className="bg-white rounded-[20px] p-4">
                         <View className="flex-row items-center justify-between mb-3">
@@ -583,6 +632,7 @@ export default function TransaksiFormScreen() {
                                 <Text className="text-[14px] font-semibold text-[#111827]">
                                     Bukti Transaksi / Struk
                                 </Text>
+
                                 <View className="bg-[#ECEEF8] px-2.5 py-0.5 rounded-full">
                                     <Text className="text-[11px] font-semibold text-[#4B5563]">
                                         Opsional
@@ -619,6 +669,7 @@ export default function TransaksiFormScreen() {
                                     >
                                         {receipt.name}
                                     </Text>
+
                                     <Text className="text-[11.5px] text-[#6B7280] mt-0.5">
                                         {receipt.sizeLabel}
                                     </Text>
@@ -632,6 +683,7 @@ export default function TransaksiFormScreen() {
                                     >
                                         <Feather name="eye" size={19} color="#4B5563" />
                                     </TouchableOpacity>
+
                                     <TouchableOpacity
                                         onPress={() => setReceipt(null)}
                                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -682,6 +734,7 @@ export default function TransaksiFormScreen() {
                             <Text className="text-[13px] font-medium text-[#4B5563]">
                                 Total Nominal:
                             </Text>
+
                             <View className="bg-[#DDF5EB] px-2.5 py-1 rounded-full">
                                 <Text className="text-[11px] font-bold text-[#0E7A50]">
                                     Bebas Biaya Admin
@@ -736,6 +789,7 @@ export default function TransaksiFormScreen() {
                         style={{ paddingBottom: Math.max(insets.bottom + 12, 24) }}
                     >
                         <View className="w-10 h-1 bg-slate-300 rounded-full self-center mb-4" />
+
                         <Text className="text-[17px] font-bold text-[#111827] mb-3">
                             {isCashIn ? 'Pilih Dompet Tujuan' : 'Pilih Dompet Sumber'}
                         </Text>
@@ -760,11 +814,13 @@ export default function TransaksiFormScreen() {
                                             <View className="w-10 h-10 rounded-xl bg-[#3424CE] items-center justify-center">
                                                 <Ionicons name="wallet-outline" size={20} color="#FFFFFF" />
                                             </View>
+
                                             <View className="flex-1">
                                                 <View className="flex-row items-center gap-2">
                                                     <Text className="text-[15px] font-bold text-[#111827]">
                                                         {wallet.name}
                                                     </Text>
+
                                                     {wallet.isPrimary && (
                                                         <View className="bg-[#ECE9FE] px-2 py-0.5 rounded-full">
                                                             <Text className="text-[10px] font-bold text-[#3828D0]">
@@ -773,11 +829,13 @@ export default function TransaksiFormScreen() {
                                                         </View>
                                                     )}
                                                 </View>
+
                                                 <Text className="text-[12.5px] text-[#6B7280] mt-0.5">
                                                     Saldo: {formatRupiah(wallet.balance)}
                                                 </Text>
                                             </View>
                                         </View>
+
                                         {selected && (
                                             <Ionicons
                                                 name="checkmark-circle"
@@ -792,7 +850,6 @@ export default function TransaksiFormScreen() {
                     </Pressable>
                 </Pressable>
             </Modal>
-
             {/* Modal: Metode / Saluran */}
             <Modal
                 visible={channelModalVisible}
@@ -810,6 +867,7 @@ export default function TransaksiFormScreen() {
                         style={{ paddingBottom: Math.max(insets.bottom + 12, 24) }}
                     >
                         <View className="w-10 h-1 bg-slate-300 rounded-full self-center mb-4" />
+
                         <Text className="text-[17px] font-bold text-[#111827] mb-3">
                             Pilih Metode / Saluran
                         </Text>
@@ -834,6 +892,7 @@ export default function TransaksiFormScreen() {
                                             <View className="w-10 h-10 rounded-xl bg-[#EEF0FC] items-center justify-center">
                                                 <Ionicons name={channel.icon} size={20} color="#3424CE" />
                                             </View>
+
                                             <View>
                                                 <Text className="text-[14.5px] font-bold text-[#111827]">
                                                     {channel.label}
@@ -843,6 +902,7 @@ export default function TransaksiFormScreen() {
                                                 </Text>
                                             </View>
                                         </View>
+
                                         {selected && (
                                             <Ionicons
                                                 name="checkmark-circle"
@@ -857,6 +917,7 @@ export default function TransaksiFormScreen() {
                     </Pressable>
                 </Pressable>
             </Modal>
+
             {/* Modal: Tanggal & Waktu */}
             <Modal
                 visible={dateModalVisible}
@@ -874,9 +935,11 @@ export default function TransaksiFormScreen() {
                         style={{ paddingBottom: Math.max(insets.bottom + 12, 24) }}
                     >
                         <View className="w-10 h-1 bg-slate-300 rounded-full self-center mb-4" />
+
                         <Text className="text-[17px] font-bold text-[#111827] mb-1">
                             Atur Tanggal & Waktu
                         </Text>
+
                         <Text className="text-[13px] text-[#6B7280] mb-4">
                             Terpilih: {formattedDateLabel}
                         </Text>
@@ -884,6 +947,7 @@ export default function TransaksiFormScreen() {
                         <Text className="text-[12px] font-bold text-[#4B5563] mb-2">
                             PILIH HARI
                         </Text>
+
                         <View className="flex-row gap-2 mb-4">
                             {[
                                 { label: 'Hari ini', daysAgo: 0 },
@@ -905,6 +969,7 @@ export default function TransaksiFormScreen() {
                         <Text className="text-[12px] font-bold text-[#4B5563] mb-2">
                             PILIH JAM CEPAT
                         </Text>
+
                         <View className="flex-row gap-2 mb-5">
                             {QUICK_HOURS.map((hour) => (
                                 <TouchableOpacity
@@ -928,6 +993,7 @@ export default function TransaksiFormScreen() {
                                     Waktu Sekarang
                                 </Text>
                             </TouchableOpacity>
+
                             <TouchableOpacity
                                 onPress={() => setDateModalVisible(false)}
                                 className="flex-1 py-3.5 rounded-full bg-[#3828D0] items-center"
@@ -938,6 +1004,9 @@ export default function TransaksiFormScreen() {
                             </TouchableOpacity>
                         </View>
                     </Pressable>
+                </Pressable>
+            </Modal>
+
             {/* Modal: Preview Struk */}
             <Modal
                 visible={receiptPreviewVisible}
@@ -957,6 +1026,7 @@ export default function TransaksiFormScreen() {
                             <Text className="text-[16px] font-bold text-[#111827]">
                                 Pratinjau Struk
                             </Text>
+
                             <TouchableOpacity onPress={() => setReceiptPreviewVisible(false)}>
                                 <Feather name="x" size={20} color="#4B5563" />
                             </TouchableOpacity>
@@ -968,12 +1038,15 @@ export default function TransaksiFormScreen() {
                                 size={48}
                                 color="#3828D0"
                             />
+
                             <Text className="text-[14px] font-bold text-[#111827] mt-3 text-center">
                                 {receipt?.name}
                             </Text>
+
                             <Text className="text-[12px] text-[#6B7280] mt-1">
                                 {receipt?.sizeLabel} • Diunggah pukul {receipt?.uploadedAt}
                             </Text>
+
                             <View className="mt-4 w-full border-t border-slate-300 pt-3 gap-1.5">
                                 <View className="flex-row justify-between">
                                     <Text className="text-[12px] text-[#6B7280]">Saluran</Text>
@@ -981,6 +1054,7 @@ export default function TransaksiFormScreen() {
                                         {selectedChannel.label}
                                     </Text>
                                 </View>
+
                                 <View className="flex-row justify-between">
                                     <Text className="text-[12px] text-[#6B7280]">Nominal</Text>
                                     <Text className="text-[12px] font-bold text-[#111827]">
@@ -1000,10 +1074,6 @@ export default function TransaksiFormScreen() {
                 </Pressable>
             </Modal>
 
-                </Pressable>
-            </Modal>
-
-
             {/* Modal: Konfirmasi Transaksi */}
             <Modal
                 visible={confirmModalVisible}
@@ -1021,9 +1091,11 @@ export default function TransaksiFormScreen() {
                         style={{ paddingBottom: Math.max(insets.bottom + 12, 24) }}
                     >
                         <View className="w-10 h-1 bg-slate-300 rounded-full self-center mb-4" />
+
                         <Text className="text-[18px] font-bold text-[#111827] mb-1">
                             Konfirmasi Transaksi
                         </Text>
+
                         <Text className="text-[13px] text-[#6B7280] mb-4">
                             Pastikan detail transaksi Anda sudah benar sebelum disimpan.
                         </Text>
@@ -1039,24 +1111,28 @@ export default function TransaksiFormScreen() {
                                     {isCashIn ? 'Cash In (Masuk)' : 'Cash Out (Keluar)'}
                                 </Text>
                             </View>
+
                             <View className="flex-row justify-between items-center">
                                 <Text className="text-[13px] text-[#6B7280]">Dompet</Text>
                                 <Text className="text-[13px] font-bold text-[#111827]">
                                     {selectedWallet.name}
                                 </Text>
                             </View>
+
                             <View className="flex-row justify-between items-center">
                                 <Text className="text-[13px] text-[#6B7280]">Metode / Saluran</Text>
                                 <Text className="text-[13px] font-semibold text-[#111827]">
                                     {selectedChannel.label}
                                 </Text>
                             </View>
+
                             <View className="flex-row justify-between items-center">
                                 <Text className="text-[13px] text-[#6B7280]">Waktu</Text>
                                 <Text className="text-[13px] font-semibold text-[#111827]">
                                     {formattedDateLabel}
                                 </Text>
                             </View>
+
                             {note.trim().length > 0 && (
                                 <View className="flex-row justify-between items-start gap-4">
                                     <Text className="text-[13px] text-[#6B7280]">Catatan</Text>
@@ -1065,6 +1141,7 @@ export default function TransaksiFormScreen() {
                                     </Text>
                                 </View>
                             )}
+
                             <View className="border-t border-slate-200 pt-3 flex-row justify-between items-center">
                                 <Text className="text-[14px] font-bold text-[#111827]">
                                     Total Nominal
@@ -1084,6 +1161,7 @@ export default function TransaksiFormScreen() {
                                     Batal
                                 </Text>
                             </TouchableOpacity>
+
                             <TouchableOpacity
                                 onPress={handleConfirmTransaction}
                                 className="flex-1 py-3.5 rounded-full bg-[#3828D0] items-center"
@@ -1108,6 +1186,7 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 1,
     },
+
     activePillShadow: {
         shadowColor: '#0F172A',
         shadowOffset: { width: 0, height: 2 },
@@ -1115,6 +1194,7 @@ const styles = StyleSheet.create({
         shadowRadius: 6,
         elevation: 2,
     },
+
     cardShadow: {
         shadowColor: '#0F172A',
         shadowOffset: { width: 0, height: 3 },
@@ -1122,6 +1202,7 @@ const styles = StyleSheet.create({
         shadowRadius: 10,
         elevation: 2,
     },
+
     footerShadow: {
         shadowColor: '#0F172A',
         shadowOffset: { width: 0, height: -4 },
@@ -1129,6 +1210,7 @@ const styles = StyleSheet.create({
         shadowRadius: 12,
         elevation: 8,
     },
+
     ctaShadow: {
         shadowColor: '#3828D0',
         shadowOffset: { width: 0, height: 6 },

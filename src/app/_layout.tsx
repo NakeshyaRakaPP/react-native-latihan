@@ -9,6 +9,7 @@ import { store } from "../store";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { clearAuth, setAuth } from "../store/slices/authSlice";
 
+
 function RootNavigation() {
   const dispatch = useAppDispatch();
   const { isAuthenticated, isLoading } = useAppSelector((state) => state.auth);
@@ -39,6 +40,7 @@ function RootNavigation() {
     };
   }, [dispatch]);
 
+
   useEffect(() => {
     if (isLoading) return;
 
@@ -64,6 +66,7 @@ function RootNavigation() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="register" options={{ headerShown: false }} />
+
       <Stack.Screen
         name="(admin)/home/index"
         options={{
@@ -80,7 +83,9 @@ function RootNavigation() {
           ),
         }}
       />
+
       <Stack.Screen name="(admin)/dompet" options={{ title: "Dompet" }} />
+
       <Stack.Screen
         name="transaksi/form"
         options={{
@@ -90,6 +95,27 @@ function RootNavigation() {
           headerTintColor: "#111827",
         }}
       />
+
+      <Stack.Screen
+        name="transaksi/struk"
+        options={{
+          title: "Struk Transaksi",
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: "#F5F6FA" },
+          headerTintColor: "#111827",
+        }}
+      />
+
+      <Stack.Screen
+        name="transaksi/riwayat"
+        options={{
+          title: "Riwayat Transaksi",
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: "#F5F6FA" },
+          headerTintColor: "#111827",
+        }}
+      />
+
       <Stack.Screen
         name="(admin)/profile/index"
         options={{ headerShown: false }}

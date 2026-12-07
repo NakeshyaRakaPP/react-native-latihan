@@ -2,10 +2,11 @@ import { ActionButton, CardDompet, LoadingUi, MyButton, TransactionList } from '
 import { DEFAULT_CARD_ACCENT, DEFAULT_CARD_THEME } from '@/constants/cardThemes';
 import { useAppSelector } from '@/store/hooks';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { supabase } from '../../../../lib/supabase';
+
 
 function formatTanggalHarian(isoStr: string): string {
     const d = new Date(isoStr);
@@ -13,6 +14,7 @@ function formatTanggalHarian(isoStr: string): string {
     const mm = String(d.getMinutes()).padStart(2, '0');
     return `Hari ini, ${hh}:${mm}`;
 }
+
 
 export default function AdminHomeScreen() {
     const { user } = useAppSelector((state) => state.auth);
@@ -55,6 +57,14 @@ export default function AdminHomeScreen() {
         }
     }, [])
 
+    // Muat ulang saat kembali ke Home (mis. setelah simpan transaksi di form),
+    // supaya transaksi yang baru dicatat langsung muncul tanpa pull-to-refresh.
+    useFocusEffect(
+        useCallback(() => {
+            onLoadData();
+        }, [onLoadData])
+    );
+
     const totalSaldo = useMemo(
         () => dataDompet.reduce((acc, d) => acc + (Number(d.balance) || 0), 0),
         [dataDompet]
@@ -68,7 +78,6 @@ export default function AdminHomeScreen() {
         >
             <View className='p-2 bg-white'>
                 <LoadingUi visible={loading}/>
-
                 <CardDompet
                     saldo={totalSaldo}        // sebelumnya: saldo={200}
                     namaDompet="TOTAL SALDO TERGABUNG"
@@ -87,6 +96,7 @@ export default function AdminHomeScreen() {
                         onPress={() => router.push({ pathname: '/transaksi/form', params: { type: 'out' } })} 
                     />
                 </View>
+
                 <View className='flex gap-2 flex-row justify-between py-4'>
                     <MyButton 
                         text="Tambah Dompet"
@@ -127,13 +137,14 @@ export default function AdminHomeScreen() {
                     ))}
                 </ScrollView> */}
 
+
                 <View className='flex gap-2 flex-row justify-between py-4'>
                     <View>
                         <Text className='text-[18px] text-[#131B2E]'>Transaksi Hari Ini</Text>
                     </View>
                     <View className='flex-row items-center gap-3'>
                         <TouchableOpacity 
-                            onPress={()=> console.log('Lihat Semua')}>
+                            onPress={()=> router.push('/transaksi/riwayat')}>
                             <Text className='text-[#3525CD]'>Lihat Semua</Text>
                         </TouchableOpacity> 
                         <TouchableOpacity
@@ -167,13 +178,13 @@ export default function AdminHomeScreen() {
                                 amount={Number(item.amount)}
                                 type={item.type === 'in' ? 'in' : 'out'}
                                 status="Berhasil"
-                                onPress={() => console.log('Detail', item.id)}
+                                onPress={() => router.push({ pathname: '/transaksi/struk', params: { id: String(item.id) } })}
                             />
                         ))
                     )}
                 </View>
+
             </View>
         </ScrollView>
     );
 }
-  
